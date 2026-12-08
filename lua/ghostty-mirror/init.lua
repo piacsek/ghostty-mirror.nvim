@@ -18,6 +18,7 @@ local M = {}
 ---@field sync_on_startup? boolean Opt-in: on setup (or VimEnter), apply the colorscheme named in theme_file so a freshly-opened nvim follows Ghostty's current theme. Defaults to false.
 ---@field sync_on_focus? boolean Opt-in: on FocusGained, apply the colorscheme named in theme_file when it differs from the one this instance loaded, so multiple nvim instances re-sync to whichever last wrote the theme. Defaults to false.
 ---@field tmux? GhosttyMirrorTmuxConfig Opt-in tmux statusline mirroring. Disabled by default.
+---@field k9s? GhosttyMirrorK9sConfig Opt-in k9s skin mirroring. Disabled by default.
 
 ---The resolved theme name a generated theme is written under: an installed
 ---colorscheme's name, or its light variant with `light_variant_suffix`
@@ -56,6 +57,24 @@ local M = {}
 ---@field selection_hl? string Highlight group whose bg colors the copy-mode selection (mode-style), mirroring nvim's selection independently of the accent. Its fg is honored when present, else contrast-picked; falls back to the accent when the group has no bg. Defaults to "Visual".
 ---@field overrides? table<GhosttyMirrorThemeName, GhosttyMirrorThemeOverride> Per-theme tweaks merged into generation, keyed by resolved theme name (the light variant keys separately, e.g. "cyberdream-light"). Defaults to {}.
 
+---@class GhosttyMirrorK9sConfig
+---@field enabled? boolean Mirror the colorscheme into a k9s skin on :colorscheme. Defaults to false (opt-in).
+---@field skins_dir? string Directory k9s reads skins from. Defaults to $K9S_CONFIG_DIR/skins, else $XDG_CONFIG_HOME/k9s/skins, else k9s's platform default.
+---@field skin? string Skin file name without .yaml; must match `ui.skin` in k9s's config.yaml. Letters, digits, '.', '_' and '-' only. Defaults to "ghostty-mirror".
+
+---Where k9s looks for skins, following its own lookup: K9S_CONFIG_DIR wins,
+---then XDG_CONFIG_HOME, then the platform default.
+---@return string
+local function default_k9s_skins_dir()
+	local function set(v) return v and v ~= "" and v:gsub("/+$", "") or nil end
+	local dir = set(vim.env.K9S_CONFIG_DIR)
+	if dir then return dir .. "/skins" end
+	local xdg = set(vim.env.XDG_CONFIG_HOME)
+	if xdg then return xdg .. "/k9s/skins" end
+	if vim.fn.has("mac") == 1 then return vim.fn.expand("~/Library/Application Support/k9s/skins") end
+	return vim.fn.expand("~/.config/k9s/skins")
+end
+
 ---@type GhosttyMirrorConfig
 local defaults = {
 	themes_dir = vim.fn.expand("~/.config/ghostty/themes"),
@@ -79,6 +98,11 @@ local defaults = {
 		divider_hl = "WinSeparator",
 		selection_hl = "Visual",
 		overrides = {},
+	},
+	k9s = {
+		enabled = false,
+		skins_dir = default_k9s_skins_dir(),
+		skin = "ghostty-mirror",
 	},
 }
 
@@ -616,6 +640,166 @@ function M.generate_tmux(colorscheme)
 	return lines
 end
 
+---Build the lines of a k9s skin from Neovim's live highlights. The accent is
+---tmux's (accent_hl, or a tmux `accent` override for the resolved name) so k9s
+---and the statusline share one hue. Semantic slots come from syntax groups the
+---scheme owns rather than Diagnostic*, whose built-in defaults leak through on
+---schemes that don't set them. Returns nil when Normal can't anchor the skin.
+---@param colorscheme string
+---@return string[]|nil
+function M.generate_k9s(colorscheme)
+	if not valid_name(colorscheme) then return nil end
+	local normal = hl("Normal")
+	local bg, fg = hex(normal.bg), hex(normal.fg)
+	if not bg or not fg then return nil end
+
+	local function fg_of(groups, fallback)
+		for _, g in ipairs(groups) do
+			local c = hex(hl(g).fg)
+			if c then return c end
+		end
+		return fallback
+	end
+	local accent = tmux_effective_overrides(target_name(colorscheme)).accent
+		or hex(hl(M.config.tmux.accent_hl).fg)
+		or fg
+	local on_accent = readable_on(accent, fg, bg)
+	local key = fg_of({ "Keyword", "Statement", "Function" }, accent)
+	local on_key = readable_on(key, fg, bg)
+	local dim = fg_of({ "Comment", "NonText" }, fg)
+	local border = fg_of({ "WinSeparator", "VertSplit", "Comment" }, dim)
+	local err = fg_of({ "Error", "DiagnosticError" }, "#ff5f5f")
+	local warn = fg_of({ "Type", "DiagnosticWarn" }, "#ffaf00")
+	local add = fg_of({ "String", "Added", "DiagnosticOk" }, "#5fff5f")
+	local value = fg_of({ "String", "Constant", "Number" }, fg)
+
+	local skin = ([[
+k9s:
+  body:
+    fgColor: &fg "%s"
+    bgColor: &bg "%s"
+    logoColor: "%s"
+    logoColorMsg: "%s"
+  prompt:
+    fgColor: *fg
+    bgColor: *bg
+    suggestColor: "%s"
+  info:
+    fgColor: "%s"
+    sectionColor: *fg
+  dialog:
+    fgColor: *fg
+    bgColor: *bg
+    buttonFgColor: "%s"
+    buttonBgColor: "%s"
+    buttonFocusFgColor: "%s"
+    buttonFocusBgColor: "%s"
+    labelFgColor: "%s"
+    fieldFgColor: *fg
+  frame:
+    border:
+      fgColor: "%s"
+      focusColor: "%s"
+    menu:
+      fgColor: *fg
+      keyColor: "%s"
+      numKeyColor: "%s"
+    crumbs:
+      fgColor: "%s"
+      bgColor: "%s"
+      activeColor: "%s"
+    status:
+      newColor: "%s"
+      modifyColor: "%s"
+      addColor: "%s"
+      errorColor: "%s"
+      highlightColor: "%s"
+      killColor: "%s"
+      completedColor: "%s"
+    title:
+      fgColor: "%s"
+      bgColor: *bg
+      highlightColor: "%s"
+      counterColor: "%s"
+      filterColor: "%s"
+  views:
+    charts:
+      bgColor: *bg
+      defaultDialColors: ["%s", "%s"]
+      defaultChartColors: ["%s", "%s"]
+    table:
+      fgColor: *fg
+      bgColor: *bg
+      cursorFgColor: "%s"
+      cursorBgColor: "%s"
+      header:
+        fgColor: *fg
+        bgColor: *bg
+        sorterColor: "%s"
+    xray:
+      fgColor: *fg
+      bgColor: *bg
+      cursorColor: "%s"
+      graphicColor: "%s"
+    yaml:
+      keyColor: "%s"
+      colonColor: "%s"
+      valueColor: "%s"
+    logs:
+      fgColor: *fg
+      bgColor: *bg
+      indicator:
+        fgColor: "%s"
+        bgColor: "%s"]]):format(
+		fg,
+		bg,
+		accent, -- logoColor
+		key, -- logoColorMsg
+		dim, -- prompt.suggestColor
+		accent, -- info.fgColor
+		on_accent, -- dialog.buttonFgColor
+		accent, -- dialog.buttonBgColor
+		on_key, -- dialog.buttonFocusFgColor
+		key, -- dialog.buttonFocusBgColor
+		accent, -- dialog.labelFgColor
+		border, -- frame.border.fgColor
+		accent, -- frame.border.focusColor
+		key, -- menu.keyColor
+		accent, -- menu.numKeyColor
+		on_accent, -- crumbs.fgColor
+		accent, -- crumbs.bgColor
+		key, -- crumbs.activeColor
+		fg, -- status.newColor
+		key, -- status.modifyColor
+		add, -- status.addColor
+		err, -- status.errorColor
+		accent, -- status.highlightColor
+		err, -- status.killColor
+		dim, -- status.completedColor
+		accent, -- title.fgColor
+		key, -- title.highlightColor
+		warn, -- title.counterColor
+		add, -- title.filterColor
+		accent, -- charts.defaultDialColors[1]
+		err, -- charts.defaultDialColors[2]
+		accent, -- charts.defaultChartColors[1]
+		err, -- charts.defaultChartColors[2]
+		on_accent, -- table.cursorFgColor
+		accent, -- table.cursorBgColor
+		accent, -- table.header.sorterColor
+		accent, -- xray.cursorColor
+		key, -- xray.graphicColor
+		key, -- yaml.keyColor
+		dim, -- yaml.colonColor
+		value, -- yaml.valueColor
+		on_accent, -- logs.indicator.fgColor
+		accent -- logs.indicator.bgColor
+	)
+	local lines = { generated_marker .. " from nvim colorscheme: " .. colorscheme }
+	vim.list_extend(lines, vim.split(skin, "\n"))
+	return lines
+end
+
 ---Generate a theme from live highlights and write it to themes_dir.
 ---@param colorscheme string
 ---@return string|nil # the theme name written, or nil if generation wasn't possible
@@ -794,6 +978,7 @@ function M.push(colorscheme, opts)
 	-- :ThemeToGhostty consents to overwriting the hand-made *Ghostty* theme,
 	-- not the tmux one — that takes its own :ThemeToTmux!.
 	if M.config.tmux.enabled then M.push_tmux(colorscheme, opts and { force = opts.force }) end
+	if M.config.k9s.enabled then M.push_k9s(colorscheme, opts and { force = opts.force }) end
 	return name
 end
 
@@ -841,6 +1026,32 @@ function M.push_tmux(colorscheme, opts)
 		end
 	end
 	return name
+end
+
+---Generate the k9s skin and write it to `<k9s.skins_dir>/<k9s.skin>.yaml`.
+---k9s has no reload signal: with `ui.reactive: true` it repaints when the file
+---changes. A hand-made skin at that path is left alone unless forced with
+---clobber; an unchanged skin isn't rewritten, so k9s doesn't repaint for nothing.
+---@param colorscheme string
+---@param opts? { force?: boolean, clobber?: boolean }
+---@return string|nil # the skin name written, or nil when nothing was written
+function M.push_k9s(colorscheme, opts)
+	if not colorscheme or not valid_name(colorscheme) then return end
+	local cfg = M.config.k9s
+	if not valid_name(cfg.skin) then return end
+	local path = cfg.skins_dir .. "/" .. cfg.skin .. ".yaml"
+	local force = opts and opts.force
+	if force then
+		if not force_may_write(path, opts, ":ThemeToK9s!") then return end
+	elseif vim.uv.fs_stat(path) and not is_generated(path) then
+		return
+	end
+	local lines = M.generate_k9s(colorscheme)
+	if not lines then return end
+	if not force and vim.deep_equal(read_head(path), lines) then return cfg.skin end
+	vim.fn.mkdir(cfg.skins_dir, "p")
+	if not write_atomic(lines, path) then return end
+	return cfg.skin
 end
 
 ---Delete every generated file (first line is the generated marker) from a dir,
@@ -947,6 +1158,13 @@ local config_types = {
 	sync_on_startup = "boolean",
 	sync_on_focus = "boolean",
 	tmux = "table",
+	k9s = "table",
+}
+
+local k9s_config_types = {
+	enabled = "boolean",
+	skins_dir = "string",
+	skin = "string",
 }
 
 local tmux_config_types = {
@@ -1065,6 +1283,15 @@ function M.setup(opts)
 	M.config = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts or {})
 	validate_config(M.config, config_types, "")
 	validate_config(M.config.tmux, tmux_config_types, "tmux.")
+	validate_config(M.config.k9s, k9s_config_types, "k9s.")
+	if not valid_name(M.config.k9s.skin) then
+		error(
+			("ghostty-mirror: config.k9s.skin must contain only letters, digits, '.', '_' or '-', got %q"):format(
+				M.config.k9s.skin
+			),
+			0
+		)
+	end
 	-- The suffix is appended to an already-validated colorscheme name, flowing
 	-- into the same paths and pointer-file lines, so it must pass the same
 	-- character class as the name itself ("" and false stay valid as disables).
@@ -1170,6 +1397,15 @@ function M.setup(opts)
 		{
 			bang = true,
 			desc = "Regenerate the current colorscheme's tmux theme from live highlights (! overwrites a hand-made file)",
+		}
+	)
+
+	vim.api.nvim_create_user_command(
+		"ThemeToK9s",
+		function(cmd) M.push_k9s(M.current_scheme(), { force = true, clobber = cmd.bang }) end,
+		{
+			bang = true,
+			desc = "Regenerate the current colorscheme's k9s skin from live highlights (! overwrites a hand-made skin)",
 		}
 	)
 

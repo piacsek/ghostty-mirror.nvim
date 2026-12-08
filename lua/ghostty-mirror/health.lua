@@ -166,6 +166,41 @@ function M.diagnostics()
 		add("info", "tmux mirroring disabled (config.tmux.enabled = false)")
 	end
 
+	if cfg.k9s and cfg.k9s.enabled then
+		local k = cfg.k9s
+		if writable(k.skins_dir) then
+			add("ok", "k9s skins_dir writable: " .. k.skins_dir)
+		else
+			add("error", "k9s skins_dir not writable: " .. tostring(k.skins_dir))
+		end
+		-- k9s only loads the skin config.yaml names, and only repaints on a skin
+		-- change when ui.reactive is on; both live beside the skins dir.
+		local config = vim.fn.fnamemodify(k.skins_dir, ":h") .. "/config.yaml"
+		local skin, reactive = false, false
+		for _, line in ipairs(read_lines(config)) do
+			local v = line:match("^%s*skin:%s*[\"']?([^\"'%s]+)")
+			if v == k.skin then skin = true end
+			if line:match("^%s*reactive:%s*true%s*$") then reactive = true end
+		end
+		if skin then
+			add("ok", ("k9s config.yaml selects skin %s"):format(k.skin))
+		else
+			add("warn", ("%s does not select the skin; add under k9s.ui: skin: %s"):format(config, k.skin))
+		end
+		if reactive then
+			add("ok", "k9s repaints on skin changes (ui.reactive)")
+		else
+			add(
+				"warn",
+				("%s is not reactive, so a running k9s keeps its old skin; add under k9s.ui: reactive: true"):format(
+					config
+				)
+			)
+		end
+	else
+		add("info", "k9s mirroring disabled (config.k9s.enabled = false)")
+	end
+
 	return d
 end
 

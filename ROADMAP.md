@@ -4,6 +4,16 @@ Milestones for ghostty-mirror.nvim, newest first (planned work at the top).
 Major and minor versions only — patch releases are documented in the
 [GitHub releases](https://github.com/piacsek/ghostty-mirror.nvim/releases).
 
+## 0.8.0 — k9s skins (planned)
+
+k9s paints from its own skin file and ignores the terminal palette, so it
+stayed on whatever skin it loaded. An opt-in `k9s` block now writes one skin
+per `:colorscheme` into k9s's skins dir (found the way k9s finds it:
+`K9S_CONFIG_DIR`, then `XDG_CONFIG_HOME`, then the platform default), and a
+`reactive` k9s repaints on its own. The skin shares the tmux accent so k9s and
+the statusline match, and `:ThemeToK9s[!]` and `:checkhealth` cover it like
+the other targets.
+
 ## 0.7.0 — Copy-mode selection follows nvim, not the accent
 
 The tmux copy-mode selection (`mode-style`) was welded to the single `accent`

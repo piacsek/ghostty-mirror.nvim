@@ -4,7 +4,7 @@
 
 
 Mirror Neovim's colorscheme into [Ghostty](https://ghostty.org) (and, optionally,
-tmux). Run `:colorscheme foo` and Ghostty's theme flips to match — across every
+tmux and k9s). Run `:colorscheme foo` and Ghostty's theme flips to match — across every
 open window, instantly.
 
 https://github.com/user-attachments/assets/edb22f4a-2b3b-4704-9dae-88302277ea6e
@@ -40,7 +40,7 @@ vim.pack.add({ "https://github.com/piacsek/ghostty-mirror.nvim" })
 {
   "piacsek/ghostty-mirror.nvim",
   event = "VimEnter",
-  cmd = { "ThemeFromGhostty", "ThemeToGhostty", "ThemeToTmux", "ThemeCacheClear" },
+  cmd = { "ThemeFromGhostty", "ThemeToGhostty", "ThemeToTmux", "ThemeToK9s", "ThemeCacheClear" },
   keys = { { "<M-t>", "<cmd>ThemeFromGhostty<cr>", desc = "Pull theme from Ghostty" } },
   config = function()
     local ghostty_mirror = require("ghostty-mirror")
@@ -56,6 +56,7 @@ vim.pack.add({ "https://github.com/piacsek/ghostty-mirror.nvim" })
        sync_on_startup = false,                           -- opt-in: on launch, apply the theme Ghostty currently points at
        sync_on_focus = false,                             -- opt-in: on FocusGained, re-sync to the theme another nvim last wrote
        tmux = { enabled = false },                        -- opt-in tmux statusline mirroring (see below)
+       k9s = { enabled = false },                         -- opt-in k9s skin mirroring (see below)
     })
   end,
 }
@@ -77,6 +78,7 @@ vim.pack.add({ "https://github.com/piacsek/ghostty-mirror.nvim" })
   Ghostty file — tmux takes its own `:ThemeToTmux!`).
 - `:ThemeToTmux` → tmux analog of `:ThemeToGhostty`, bang included (when tmux
   mirroring is enabled).
+- `:ThemeToK9s` → k9s analog, bang included: `!` overwrites a hand-made skin.
 - `:ThemeCacheClear` → delete generated theme files (recognized by their header
   line), leaving hand-made ones untouched. Use it when a cached theme goes stale;
   the next `:colorscheme` regenerates fresh.
@@ -121,6 +123,36 @@ or they'll fight the mirrored theme.
 To hand-author a theme instead, drop a `themes_dir/<name>.conf` — it always wins
 over generation, like Ghostty ([guide](docs/manual_tmux_themes.md)).
 
+### k9s
+
+k9s paints its own cells from a skin file and ignores the terminal palette, so
+it needs its own mirror. Opt in:
+
+```lua
+require("ghostty-mirror").setup({
+  k9s = {
+    enabled = true,                  -- off by default
+    skins_dir = "~/.config/k9s/skins", -- default: $K9S_CONFIG_DIR/skins, else $XDG_CONFIG_HOME/k9s/skins, else k9s's platform default
+    skin = "ghostty-mirror",         -- skin file name, without .yaml
+  },
+})
+```
+
+Then point k9s at the skin and let it repaint when the file changes, in its
+`config.yaml` (beside `skins_dir`; `k9s info` prints the path):
+
+```yaml
+k9s:
+  ui:
+    skin: ghostty-mirror
+    reactive: true
+```
+
+The skin shares the tmux accent (`tmux.accent_hl`, or a `tmux.overrides`
+`accent` for the theme), so k9s and the statusline match even with tmux
+mirroring off. One skin file is rewritten per `:colorscheme`; a hand-made file
+at that path is left alone.
+
 ### Per-theme overrides
 
 When generation is almost right, tweak a single theme from config instead of
@@ -161,7 +193,8 @@ vim.opt.guicursor = "n-v-c-sm:block-Cursor/lCursor,"
 Run `:checkhealth ghostty-mirror` first — it flags the common environmental
 causes: a missing `config-file` include ([Step 1](#step-1--wire-ghostty-to-read-the-theme-file)),
 un-writable `themes_dir`/`theme_file`, a `reload_command` not on `$PATH`, Ghostty
-not running, tmux enabled but not running.
+not running, tmux enabled but not running, a k9s `config.yaml` that doesn't select
+the skin or isn't `reactive`.
 
 - **Initial load.** The plugin doesn't fire on Neovim's startup colorscheme, so
   opening a new window won't reflow Ghostty. To have a fresh nvim follow Ghostty's

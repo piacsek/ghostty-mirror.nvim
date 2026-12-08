@@ -43,7 +43,14 @@ value (`regenerated`) makes both pushes reload even under an unchanged pointer.
 Setup warns on overrides that can't take effect; generation falls back on bad
 values. Hand-made files are never modified by overrides.
 
-Commands: `:ThemeFromGhostty` (pull), `:ThemeToGhostty`/`:ThemeToTmux` (force-push,
+k9s mirroring (opt-in via `config.k9s.enabled`) adds `M.generate_k9s` and
+`M.push_k9s`: one skin file (`<skins_dir>/<skin>.yaml`) rewritten per push, no
+per-theme cache, pointer or reload (k9s repaints itself with `ui.reactive`).
+Its accent is tmux's (`tmux.accent_hl` / `tmux.overrides` accent), and its
+semantic colors come from syntax groups the scheme owns, not `Diagnostic*`
+(whose built-in defaults leak through on schemes that don't set them).
+
+Commands: `:ThemeFromGhostty` (pull), `:ThemeToGhostty`/`:ThemeToTmux`/`:ThemeToK9s` (force-push,
 immediate; a hand-made target is refused without the bang), `:ThemeCacheClear` (delete generated theme files, leaving hand-made ones).
 
 ### How a theme is resolved (precedence)
