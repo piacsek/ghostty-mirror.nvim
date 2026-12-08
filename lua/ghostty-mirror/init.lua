@@ -42,6 +42,7 @@ local M = {}
 ---@field bar? string Sets the status bar color directly, bypassing the blend ("#rgb" or "#rrggbb"). Wins over bar_blend.
 ---@field bar_blend? number Replaces tmux.bar_blend for this theme only, 0..1. Ignored when bar is set.
 ---@field selection? string Replaces the selection_hl-derived copy-mode selection background ("#rgb" or "#rrggbb"). Its foreground is contrast-picked.
+---@field status_right_fg? string Sets the status-right text color directly, keeping its background ("#rgb" or "#rrggbb").
 
 ---@class GhosttyMirrorTmuxConfig
 ---@field enabled? boolean Mirror the colorscheme into tmux's statusline on :colorscheme. Defaults to false (opt-in).
@@ -434,6 +435,7 @@ local function tmux_effective_overrides(name)
 		bar = normalize_color(entry.bar),
 		bar_blend = valid_blend(entry.bar_blend) and entry.bar_blend or nil,
 		selection = normalize_color(entry.selection),
+		status_right_fg = normalize_color(entry.status_right_fg),
 	}
 end
 
@@ -591,7 +593,7 @@ function M.generate_tmux(colorscheme)
 	-- theme default otherwise) with the bar color so the bar reads as one piece.
 	-- On a light theme the accent appears only on the current window; on a dark
 	-- theme status-right stays an accent pill.
-	local right_pair = light and bar_pair or accent_pair
+	local right_pair = ("bg=%s,fg=%s"):format(light and bar or accent, o.status_right_fg or (light and fg or accent_fg))
 
 	local lines = {
 		generated_marker .. " from nvim colorscheme: " .. colorscheme,
@@ -976,8 +978,14 @@ local function validate_config(cfg, types, prefix)
 end
 
 -- Recognized per-theme override params and their expected kind, per side.
-local tmux_override_params =
-	{ accent = "color", divider = "color", bar = "color", bar_blend = "blend", selection = "color" }
+local tmux_override_params = {
+	accent = "color",
+	divider = "color",
+	bar = "color",
+	bar_blend = "blend",
+	selection = "color",
+	status_right_fg = "color",
+}
 local ghostty_override_params = {
 	foreground = "color",
 	cursor_color = "color",

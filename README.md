@@ -137,7 +137,7 @@ require("ghostty-mirror").setup({
   },
   tmux = {
     overrides = {
-      ron = { accent = "#fff", divider = "#ccc", bar_blend = 0.3, selection = "#445" },
+      ron = { accent = "#fff", divider = "#ccc", bar_blend = 0.3, selection = "#445", status_right_fg = "#fff" },
     },
   },
 })

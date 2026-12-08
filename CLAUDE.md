@@ -35,7 +35,7 @@ terminal background diverging from the editor's is the mismatch the plugin
 exists to prevent) plus individual `palette` slots, which substitute into an
 owned palette and emit a partial one when the scheme owns none — and
 `tmux.overrides` for tmux, replacing generation's inputs
-(`accent`/`divider`/`bar`/`bar_blend`/`selection`). The effective set is stamped into the
+(`accent`/`divider`/`bar`/`bar_blend`/`selection`/`status_right_fg`). The effective set is stamped into the
 generated file's header (`# overrides: ...`, palette slots flattened to
 `paletteN`) and both resolvers regenerate on a stamp mismatch — that's how
 override edits apply without `:ThemeCacheClear`. The resolvers' second return
