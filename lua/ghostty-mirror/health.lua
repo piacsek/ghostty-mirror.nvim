@@ -173,8 +173,6 @@ function M.diagnostics()
 		else
 			add("error", "k9s skins_dir not writable: " .. tostring(k.skins_dir))
 		end
-		-- k9s only loads the skin config.yaml names, and only repaints on a skin
-		-- change when ui.reactive is on; both live beside the skins dir.
 		local config = vim.fn.fnamemodify(k.skins_dir, ":h") .. "/config.yaml"
 		local skin, reactive = false, false
 		for _, line in ipairs(read_lines(config)) do

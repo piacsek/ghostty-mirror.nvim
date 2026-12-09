@@ -62,8 +62,6 @@ local M = {}
 ---@field skins_dir? string Directory k9s reads skins from. Defaults to $K9S_CONFIG_DIR/skins, else $XDG_CONFIG_HOME/k9s/skins, else k9s's platform default.
 ---@field skin? string Skin file name without .yaml; must match `ui.skin` in k9s's config.yaml. Letters, digits, '.', '_' and '-' only. Defaults to "ghostty-mirror".
 
----Where k9s looks for skins, following its own lookup: K9S_CONFIG_DIR wins,
----then XDG_CONFIG_HOME, then the platform default.
 ---@return string
 local function default_k9s_skins_dir()
 	local function set(v) return v and v ~= "" and v:gsub("/+$", "") or nil end
@@ -640,11 +638,6 @@ function M.generate_tmux(colorscheme)
 	return lines
 end
 
----Build the lines of a k9s skin from Neovim's live highlights. The accent is
----tmux's (accent_hl, or a tmux `accent` override for the resolved name) so k9s
----and the statusline share one hue. Semantic slots come from syntax groups the
----scheme owns rather than Diagnostic*, whose built-in defaults leak through on
----schemes that don't set them. Returns nil when Normal can't anchor the skin.
 ---@param colorscheme string
 ---@return string[]|nil
 function M.generate_k9s(colorscheme)
@@ -784,8 +777,8 @@ k9s:
 		err, -- charts.defaultDialColors[2]
 		accent, -- charts.defaultChartColors[1]
 		err, -- charts.defaultChartColors[2]
-		on_accent, -- table.cursorFgColor
-		accent, -- table.cursorBgColor
+		bg, -- table.cursorFgColor
+		fg, -- table.cursorBgColor
 		accent, -- table.header.sorterColor
 		accent, -- xray.cursorColor
 		key, -- xray.graphicColor
@@ -1028,10 +1021,6 @@ function M.push_tmux(colorscheme, opts)
 	return name
 end
 
----Generate the k9s skin and write it to `<k9s.skins_dir>/<k9s.skin>.yaml`.
----k9s has no reload signal: with `ui.reactive: true` it repaints when the file
----changes. A hand-made skin at that path is left alone unless forced with
----clobber; an unchanged skin isn't rewritten, so k9s doesn't repaint for nothing.
 ---@param colorscheme string
 ---@param opts? { force?: boolean, clobber?: boolean }
 ---@return string|nil # the skin name written, or nil when nothing was written
